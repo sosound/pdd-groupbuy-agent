@@ -184,7 +184,7 @@ def post_group(args):
 
 
 def search_groups(args):
-    kw = (args.get("keyword") or "").strip()
+    kw = (args.get("keyword") or args.get("query") or "").strip()
     if not kw:
         raise ValueError("keyword 不能为空")
     limit = min(int(args.get("limit") or 10), 50)
