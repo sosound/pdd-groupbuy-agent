@@ -59,10 +59,11 @@ try:
     check("空库先搜搜不到", out["groups"] == [])
 
     # 第二步：没有现成的，把自己的团发出来（合成口令样本，非真实口令）
-    code = "四川爱媛38号果冻橙正宗爱媛橙整箱当季水果\n拼团价 ¥6.97，4人团，还差3人，快来参团"
+    # 真实口令格式（2026-12-29 橙子团样本，码已匿名化）
+    code = "W:/⇥EXAMPLECODE123⇤ 复制并打开拼多多APP，6.97元拼团购买四川爱媛38号果冻橙正宗爱媛橙整箱当季水...，仅剩3个名额"
     g = call("post_group", {"code": code, "category": "生鲜果蔬"})
     check("发团成功", bool(g["group_id"]) and not g["already_posted"])
-    check("口令识别团价/人数/差人", g["group_price_yuan"] == 6.97 and g["group_size"] == 4 and g["members_needed"] == 3,
+    check("口令识别团价/差人（真实格式无几人团信息）", g["group_price_yuan"] == 6.97 and g["members_needed"] == 3,
           f"{g['group_price_yuan']}/{g['group_size']}/{g['members_needed']}")
     check("口令识别商品名", "果冻橙" in (g["product_name"] or ""), g["product_name"] or "")
 
@@ -75,7 +76,7 @@ try:
     check("重复发团去重", g2["already_posted"] and g2["group_id"] == g["group_id"])
 
     # 另一个人发同款团，返回里带同款已有团提示（防碎片化）
-    code2 = "四川爱媛38号果冻橙整箱5斤\n¥7.50 4人团 还差1人"
+    code2 = "W:/⇥EXAMPLECODE456⇤ 复制并打开拼多多APP，7.50元拼团购买四川爱媛38号果冻橙整箱5斤...，仅剩1个名额"
     g3 = call("post_group", {"code": code2})
     check("发同款团收到已有团提示", len(g3["similar_open_groups"]) >= 1)
 

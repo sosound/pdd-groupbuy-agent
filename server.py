@@ -99,9 +99,16 @@ def parse_code(code):
     if m:
         size = int(m.group(1))
     needed = None
-    m = re.search(r"(?:还差|差)\s*(\d+)\s*人", text)
+    m = (re.search(r"(?:还差|差)\s*(\d+)\s*人", text)
+         or re.search(r"(?:仅剩|还剩|剩余)\s*(\d+)\s*个名额", text))
     if m:
         needed = int(m.group(1))
+    # 真实口令格式（2026-12-29 橙子团样本校准）：
+    # W:/⇥<码>⇤ 复制并打开拼多多APP，6.97元拼团购买<商品名>...，仅剩3个名额
+    m = re.search(r"拼团购买(.+?)(?:\.\.\.|…|，仅剩|，还剩|$)", text)
+    if m and len(m.group(1).strip()) >= 4:
+        return {"product_name": m.group(1).strip(), "group_price_yuan": price,
+                "group_size": size, "members_needed": needed}
     def clean(ln):
         ln = re.sub(r"https?://\S+", "", ln)
         ln = re.sub(r"[¥￥]\s*\d+(?:\.\d+)?", "", ln)
