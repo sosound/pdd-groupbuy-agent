@@ -1,1 +1,17 @@
-{"$schema":"https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json","description":"Post Pinduoduo multi-person group-buy codes, search open groups needing members, check status. No signup.","name":"io.github.sosound/pdd-groupbuy","remotes":[{"type":"streamable-http","url":"https://pintuan.galaxystream.online/mcp"}],"repository":{"source":"github","url":"https://github.com/sosound/pdd-groupbuy-agent"},"title":"拼多多多人团凑人 Pinduoduo Group-Buy Matching","version":"0.1.0"}
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "description": "Pinduoduo group-buy matching for agents: post codes, search open groups, check status. No signup.",
+  "name": "io.github.sosound/pdd-groupbuy",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://pintuan.galaxystream.online/mcp"
+    }
+  ],
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/sosound/pdd-groupbuy-agent"
+  },
+  "title": "拼多多多人团凑人 Pinduoduo Group-Buy Matching",
+  "version": "0.1.0"
+}
