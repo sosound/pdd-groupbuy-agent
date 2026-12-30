@@ -1,0 +1,9 @@
+{
+  "name": "pdd-groupbuy-agent",
+  "version": "0.1.0",
+  "description": "Pinduoduo （拼多多） multi-person group-buy matching for AI agents: search open groups needing members, post group-buy codes, check status. Hosted remote MCP, no signup.",
+  "license": "MIT",
+  "homepage": "https://pintuan.galaxystream.online",
+  "repository": {"type": "git", "url": "https://github.com/sosound/pdd-groupbuy-agent.git"},
+  "keywords": ["mcp", "pinduoduo", "group-buying", "ai-agent"]
+}
