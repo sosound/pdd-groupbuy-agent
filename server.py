@@ -149,6 +149,12 @@ def similar(conn, product_name, exclude_id, now, limit=5):
     return out[:limit]
 
 
+def purge_expired(conn, now):
+    """物理删除已过期（拼团有效期 24 小时）的团，避免库里堆积死团。"""
+    conn.execute("DELETE FROM groups WHERE expires_at<=?", (now,))
+    conn.commit()
+
+
 def post_group(args):
     code = (args.get("code") or "").strip()
     if len(code) < 8:
@@ -161,6 +167,7 @@ def post_group(args):
     code_hash = hashlib.sha256(code.encode()).hexdigest()
     with _lock:
         conn = db()
+        purge_expired(conn, now)
         existing = conn.execute("SELECT * FROM groups WHERE code_hash=?", (code_hash,)).fetchone()
         if existing and existing["expires_at"] > now:
             g = row_to_group(existing, now)
@@ -191,6 +198,7 @@ def search_groups(args):
     now = time.time()
     with _lock:
         conn = db()
+        purge_expired(conn, now)
         rows = conn.execute(
             """SELECT * FROM groups WHERE expires_at>? AND product_name LIKE ?
                AND (members_needed IS NULL OR members_needed>0)""",

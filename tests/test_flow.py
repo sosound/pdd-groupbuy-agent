@@ -100,6 +100,20 @@ try:
                  "/.well-known/ai-catalog.json", "/.well-known/agent-card.json", "/openapi.yaml"]:
         check(f"发现文件 {path}", req("GET", path)[0] == 200)
 
+    # 过期自动清除：直插一条已过期团，搜一次应被物理删除
+    import sqlite3
+    conn = sqlite3.connect("/tmp/pdd-test-groups.db")
+    past = time.time() - 90000
+    conn.execute("INSERT INTO groups VALUES (?,?,?,?,?,?,?,?,?,?)",
+                 ("expired00001", "W:/⇥EXPIREDCODE99⇤", "expiredhash", "过期测试商品",
+                  1.0, 2, 1, None, past, past + 86400))
+    conn.commit(); conn.close()
+    out = call("search_groups", {"keyword": "过期测试"})
+    conn = sqlite3.connect("/tmp/pdd-test-groups.db")
+    left = conn.execute("SELECT count(*) FROM groups WHERE group_id='expired00001'").fetchone()[0]
+    conn.close()
+    check("过期团搜不到且被自动清除", out["groups"] == [] and left == 0)
+
     print("\n全部通过")
 finally:
     proc.terminate()
