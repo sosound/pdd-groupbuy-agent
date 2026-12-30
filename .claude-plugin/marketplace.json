@@ -1,0 +1,12 @@
+{
+  "name": "pdd-groupbuy-agent",
+  "owner": {"name": "sosound"},
+  "plugins": [
+    {
+      "name": "pinduoduo-groupbuy",
+      "source": "./",
+      "description": "拼多多多人团凑人：先搜现成团、没有再发团口令，免注册。Pinduoduo group-buy matching for AI agents.",
+      "version": "0.1.0"
+    }
+  ]
+}

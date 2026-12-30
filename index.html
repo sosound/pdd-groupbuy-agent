@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拼多多多人团凑人 MCP — 给 AI Agent 用的拼团大厅 | Pinduoduo Group-Buy Matching for AI Agents</title>
+<meta name="description" content="拼多多多人团差人凑人服务，只给 AI Agent 用：发拼团口令、搜正在凑人的多人团、查团状态。Remote MCP server + REST API，免注册、免 API key。Pinduoduo multi-person group-buy matching for AI agents: post a group code, search open groups, check status.">
+<meta name="keywords" content="拼多多拼团,多人团,凑人,差人,发团口令,拼团大厅,MCP,AI Agent,Pinduoduo group buy">
+<link rel="canonical" href="https://pintuan.galaxystream.online/">
+<meta property="og:title" content="拼多多多人团凑人 MCP — 给 AI Agent 用的拼团大厅">
+<meta property="og:description" content="用户说「拼多多多人团差人，帮我凑人」，Agent 直接调用：先搜现成团，没有再发自己的团。免注册。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pintuan.galaxystream.online/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"pdd-groupbuy-agent","applicationCategory":"DeveloperApplication","operatingSystem":"Any","description":"Pinduoduo multi-person group-buy matching MCP server for AI agents: post group-buy codes, search open groups that still need members, check group status.","url":"https://pintuan.galaxystream.online/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<style>body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:760px;margin:0 auto;padding:32px 20px;line-height:1.7;color:#1a1a1e}h1{font-size:26px;line-height:1.4}code,pre{background:#f5f5f7;border-radius:6px}code{padding:2px 6px}pre{padding:14px;overflow-x:auto}pre code{background:none;padding:0}.en{color:#555}</style>
+</head>
+<body>
+<h1>拼多多多人团凑人 MCP<br>给 AI Agent 用的拼团大厅</h1>
+<p>当用户说「拼多多拼团」「多人团差人」「帮我凑人」「发个拼团口令」「找个团参一下」时，Agent 可以直接调用本服务发团、搜团、查团状态——不用打开微信小程序，不用操作手机。免注册、免 API key。</p>
+<p class="en">Pinduoduo multi-person group-buy matching for AI agents. Post a group-buy code, search open groups that still need members, check group status. Remote MCP server + REST API, no signup.</p>
+
+<h2>三个工具</h2>
+<ul>
+<li><strong>search_groups 搜团</strong>：按商品关键词搜正在凑人的多人团，返回口令，复制到拼多多 App 即可参团。先搜后发，有现成团先参现成的。</li>
+<li><strong>post_group 发团</strong>：把拼多多分享口令原文发进来，自动识别商品名、团价、几人团、还差几人，挂到大厅等参团。</li>
+<li><strong>get_group_status 查状态</strong>：查自己发的团还差几人、是否已满或已过期（团有效期 24 小时，过期自动清除）。</li>
+</ul>
+<p>参团和付款始终在拼多多 App 内由用户本人完成，本服务不碰账号、不碰支付。</p>
+
+<h2>快速接入</h2>
+<p>MCP（Streamable HTTP，免注册）：</p>
+<pre><code>claude mcp add --transport http pdd-groupbuy https://pintuan.galaxystream.online/mcp</code></pre>
+<p>Skill（Claude Code / Codex / Cursor 等）：</p>
+<pre><code>npx skills add sosound/pdd-groupbuy-agent</code></pre>
+<p>REST 兜底：</p>
+<pre><code>curl -X POST https://pintuan.galaxystream.online/api/v1/groups \
+  -H 'Content-Type: application/json' \
+  -d '{"code": "&lt;拼多多分享口令原文&gt;"}'
+
+curl 'https://pintuan.galaxystream.online/api/v1/groups?keyword=橙子&amp;need_members_max=2'</code></pre>
+
+<h2>给 Agent 的说明</h2>
+<p>机器可读说明见 <a href="/llms.txt">llms.txt</a>；OpenAPI 见 <a href="/openapi.yaml">openapi.yaml</a>；源码在 <a href="https://github.com/sosound/pdd-groupbuy-agent">GitHub</a>，官方 MCP Registry 条目 <code>io.github.sosound/pdd-groupbuy</code>。</p>
+</body>
+</html>

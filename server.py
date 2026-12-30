@@ -297,7 +297,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, get_group_status({"group_id": m.group(1)}))
             except ValueError as e:
                 return self._json(404, {"error": str(e)})
-        if u.path in ("/", "/health"):
+        if u.path == "/":
+            return self._send(200, open(os.path.join(here, "index.html"), "rb").read(), "text/html; charset=utf-8")
+        if u.path == "/robots.txt":
+            return self._send(200, open(os.path.join(here, "robots.txt"), "rb").read(), "text/plain; charset=utf-8")
+        if u.path == "/sitemap.xml":
+            return self._send(200, open(os.path.join(here, "sitemap.xml"), "rb").read(), "application/xml; charset=utf-8")
+        if u.path == "/health":
             return self._json(200, {"service": "pdd-groupbuy", "mcp": "/mcp", "docs": "/llms.txt"})
         return self._json(404, {"error": "not found"})
 
