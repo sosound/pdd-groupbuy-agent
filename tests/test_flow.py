@@ -10,10 +10,13 @@ BASE = f"http://127.0.0.1:{PORT}"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def req(method, path, body=None):
+def req(method, path, body=None, ua=None):
+    headers = {"Content-Type": "application/json"}
+    if ua:
+        headers["User-Agent"] = ua
     r = urllib.request.Request(BASE + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json"})
+        headers=headers)
     try:
         with urllib.request.urlopen(r) as resp:
             return resp.status, resp.read().decode()
@@ -120,6 +123,22 @@ try:
     left = conn.execute("SELECT count(*) FROM groups WHERE group_id='expired00001'").fetchone()[0]
     conn.close()
     check("过期团搜不到且被自动清除", out["groups"] == [] and left == 0)
+
+    # 调用统计：爬虫探活与真调用分开记，搜索词入账、口令不入账
+    req("POST", "/mcp", {"jsonrpc": "2.0", "id": 9, "method": "initialize", "params": {}},
+        ua="Glama/1.0 (+https://glama.ai/bot)")
+    req("GET", "/api/v1/groups?keyword=" + urllib.request.quote("空气炸锅"), ua="curl/7.88.1")
+    conn = sqlite3.connect("/tmp/pdd-test-groups.db")
+    ev = conn.execute("SELECT transport,action,keyword,ua FROM events").fetchall()
+    conn.close()
+    check("统计事件已记录", len(ev) >= 10, str(len(ev)))
+    check("统计记搜索词", any(e[2] == "空气炸锅" for e in ev))
+    check("统计不记口令", all("EXAMPLECODE" not in (e[2] or "") for e in ev))
+    out = subprocess.run([sys.executable, os.path.join(HERE, "stats.py"),
+                          "--db", "/tmp/pdd-test-groups.db", "--days", "1"],
+                         capture_output=True, text=True)
+    check("stats 报表分清真调用/爬虫", "真调用" in out.stdout and "爬虫/探活" in out.stdout
+          and "空气炸锅" in out.stdout, out.stdout[:200])
 
     print("\n全部通过")
 finally:

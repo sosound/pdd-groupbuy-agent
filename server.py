@@ -83,7 +83,32 @@ def db():
             members_needed INTEGER, category TEXT,
             created_at REAL NOT NULL, expires_at REAL NOT NULL)"""
     )
+    # 调用统计：只记动作/搜索词/结果数/UA/IP哈希，不记口令原文。报表见 stats.py
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS events(
+            ts REAL NOT NULL, transport TEXT, action TEXT, keyword TEXT,
+            result_count INTEGER, ok INTEGER, ua TEXT, ip_hash TEXT)"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)")
     return conn
+
+
+def log_event(transport, action, keyword=None, result_count=None, ok=1, ua="", ip=""):
+    """记一条调用统计。统计失败绝不能影响正常请求。"""
+    try:
+        with _lock:
+            conn = db()
+            conn.execute(
+                "INSERT INTO events VALUES (?,?,?,?,?,?,?,?)",
+                (time.time(), transport, action,
+                 (keyword or "")[:50] or None, result_count, ok,
+                 (ua or "")[:200],
+                 hashlib.sha256((ip or "").encode()).hexdigest()[:16] if ip else None))
+            conn.execute("DELETE FROM events WHERE ts<?", (time.time() - 90 * 86400,))
+            conn.commit()
+            conn.close()
+    except Exception:
+        pass
 
 
 def parse_code(code):
@@ -274,9 +299,17 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, code, obj):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
+    def _log(self, transport, action, keyword=None, result_count=None, ok=1):
+        log_event(transport, action, keyword, result_count, ok,
+                  ua=self.headers.get("User-Agent", ""),
+                  ip=self.headers.get("X-Real-IP") or self.client_address[0])
+
     def do_GET(self):
         u = urlparse(self.path)
         here = os.path.dirname(os.path.abspath(__file__))
+        if u.path in ("/llms.txt", "/openapi.yaml", "/.well-known/mcp/server-card.json",
+                      "/.well-known/ai-catalog.json", "/.well-known/agent-card.json"):
+            self._log("discovery", u.path)
         if u.path == "/llms.txt":
             return self._send(200, open(os.path.join(here, "llms.txt"), "rb").read(), "text/plain; charset=utf-8")
         if u.path == "/openapi.yaml":
@@ -290,14 +323,21 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/v1/groups":
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             try:
-                return self._json(200, search_groups(q))
+                out = search_groups(q)
+                self._log("rest", "search_groups", q.get("keyword") or q.get("query"),
+                          len(out["groups"]))
+                return self._json(200, out)
             except ValueError as e:
+                self._log("rest", "search_groups", q.get("keyword") or q.get("query"), 0, ok=0)
                 return self._json(422, {"error": str(e)})
         m = re.fullmatch(r"/api/v1/groups/([0-9a-f]+)", u.path)
         if m:
             try:
-                return self._json(200, get_group_status({"group_id": m.group(1)}))
+                out = get_group_status({"group_id": m.group(1)})
+                self._log("rest", "get_group_status", None, 1)
+                return self._json(200, out)
             except ValueError as e:
+                self._log("rest", "get_group_status", None, 0, ok=0)
                 return self._json(404, {"error": str(e)})
         if u.path == "/":
             return self._send(200, open(os.path.join(here, "index.html"), "rb").read(), "text/html; charset=utf-8")
@@ -322,8 +362,10 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/v1/groups":
             try:
                 g = post_group(payload)
+                self._log("rest", "post_group", None, 0 if g["already_posted"] else 1)
                 return self._json(200 if g["already_posted"] else 201, g)
             except ValueError as e:
+                self._log("rest", "post_group", None, 0, ok=0)
                 return self._json(422, {"error": str(e)})
         if u.path == "/mcp":
             return self._mcp(payload)
@@ -337,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"jsonrpc": "2.0", "id": rid, "result": obj})
         def error(code, msg):
             self._json(200, {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": msg}})
+        if method in ("initialize", "ping", "tools/list"):
+            self._log("mcp", method)
         if method == "initialize":
             return result({
                 "protocolVersion": (req.get("params") or {}).get("protocolVersion", "2025-03-26"),
@@ -352,12 +396,19 @@ class Handler(BaseHTTPRequestHandler):
             params = req.get("params") or {}
             fn = CALLS.get(params.get("name"))
             if not fn:
+                self._log("mcp", f"tools/call:{params.get('name')}", None, 0, ok=0)
                 return error(-32602, f"unknown tool {params.get('name')}")
+            args = params.get("arguments") or {}
+            kw = args.get("keyword") or args.get("query")
             try:
-                out = fn(params.get("arguments") or {})
+                out = fn(args)
+                n = (len(out["groups"]) if params.get("name") == "search_groups"
+                     else 0 if out.get("already_posted") else 1)
+                self._log("mcp", f"tools/call:{params.get('name')}", kw, n)
                 return result({"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}],
                                "structuredContent": out, "isError": False})
             except ValueError as e:
+                self._log("mcp", f"tools/call:{params.get('name')}", kw, 0, ok=0)
                 return result({"content": [{"type": "text", "text": str(e)}], "isError": True})
         return error(-32601, f"method not found: {method}")
 
