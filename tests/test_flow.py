@@ -92,6 +92,13 @@ try:
     # REST 兜底
     status, text = req("GET", "/api/v1/groups?keyword=" + urllib.request.quote("果冻橙"))
     check("REST 搜团", status == 200 and len(json.loads(text)["groups"]) == 2)
+
+    # LIKE 通配符必须按字面匹配：% / _ / \ 不能把大厅全部团枚举出来数总数
+    for wild in ("%", "_", "\\", "%%", "%_%"):
+        out = call("search_groups", {"keyword": wild, "limit": 50})
+        check(f"通配符 {wild!r} 不枚举全厅", out["groups"] == [], str(len(out["groups"])))
+    status, text = req("GET", "/api/v1/groups?keyword=%25&limit=50")
+    check("REST 通配符 % 不枚举全厅", status == 200 and json.loads(text)["groups"] == [])
     status, _ = req("POST", "/api/v1/groups", {"code": "短"})
     check("REST 坏口令 422", status == 422)
 

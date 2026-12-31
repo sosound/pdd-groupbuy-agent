@@ -196,13 +196,15 @@ def search_groups(args):
         raise ValueError("keyword 不能为空")
     limit = min(int(args.get("limit") or 10), 50)
     now = time.time()
+    # 转义 LIKE 通配符：% / _ / \ 按字面匹配，防止用 "%" 把大厅全部团枚举出来数总数
+    kw_like = kw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     with _lock:
         conn = db()
         purge_expired(conn, now)
         rows = conn.execute(
-            """SELECT * FROM groups WHERE expires_at>? AND product_name LIKE ?
+            """SELECT * FROM groups WHERE expires_at>? AND product_name LIKE ? ESCAPE '\\'
                AND (members_needed IS NULL OR members_needed>0)""",
-            (now, f"%{kw}%")).fetchall()
+            (now, f"%{kw_like}%")).fetchall()
         conn.close()
     groups = [row_to_group(r, now) for r in rows]
     if args.get("need_members_max") is not None:
