@@ -489,6 +489,11 @@ class Handler(BaseHTTPRequestHandler):
             # IndexNow 密钥文件（公开，搜索引擎提交验证用）
             return self._send(200, open(os.path.join(here, m.group(1) + ".txt"), "rb").read(),
                               "text/plain; charset=utf-8")
+        m = re.fullmatch(r"/(baidu_verify_[A-Za-z0-9_-]+\.html|google[0-9a-f]+\.html)", u.path)
+        if m and os.path.exists(os.path.join(here, m.group(1))):
+            # 百度/Google 站长验证文件（公开）
+            return self._send(200, open(os.path.join(here, m.group(1)), "rb").read(),
+                              "text/html; charset=utf-8")
         if u.path == "/robots.txt":
             return self._send(200, open(os.path.join(here, "robots.txt"), "rb").read(), "text/plain; charset=utf-8")
         if u.path == "/sitemap.xml":
