@@ -179,8 +179,37 @@ try:
                  "/.well-known/ai-catalog.json", "/.well-known/agent-card.json", "/openapi.yaml"]:
         check(f"发现文件 {path}", req("GET", path)[0] == 200)
 
+    # 重复发同一口令 = 更新差人数（有人拼入后大厅不能挂旧人数）
+    code_upd = code.replace("仅剩3个名额", "仅剩1个名额")
+    g6 = call("post_group", {"code": code_upd})
+    check("重发更新差人数", g6["already_posted"] and g6["updated"]
+          and g6["group_id"] == g["group_id"] and g6["members_needed"] == 1,
+          str(g6.get("members_needed")))
+    g7 = call("post_group", {"code": "W:/⇥EXAMPLECODE123⇤"})
+    check("裸口令重发不覆盖人数", g7["already_posted"] and not g7["updated"]
+          and g7["members_needed"] == 1, str(g7.get("members_needed")))
+    g8 = call("post_group", {"code": code, "members_needed": 0})
+    check("差人数更新为0即成团", g8["updated"] and g8["status"] == "full")
+    out = call("search_groups", {"keyword": "果冻橙"})
+    check("已成团不再出现在搜团结果",
+          all(x["group_id"] != g["group_id"] for x in out["groups"]),
+          str([x["group_id"] for x in out["groups"]]))
+
+    # 存量整段原文团：裸口令重发应命中旧团更新人数，不误挂新团
+    import hashlib, sqlite3
+    legacy_code = "【存量鸭腿】3人团仅剩2个名额 q:/⇥LEGACYCODE123⇤ 复制打开拼多多"
+    conn = sqlite3.connect("/tmp/pdd-test-groups.db")
+    conn.execute("INSERT INTO groups VALUES (?,?,?,?,?,?,?,?,?,?)",
+                 ("legacy000001", legacy_code,
+                  hashlib.sha256(legacy_code.encode()).hexdigest(),
+                  "存量鸭腿", 8.63, 3, 2, None, time.time(), time.time() + 86400))
+    conn.commit(); conn.close()
+    g9 = call("post_group", {"code": "q:/⇥LEGACYCODE123⇤", "members_needed": 1})
+    check("存量整段团裸口令重发更新人数",
+          g9["already_posted"] and g9["group_id"] == "legacy000001"
+          and g9["members_needed"] == 1, str(g9))
+
     # 过期自动清除：直插一条已过期团，搜一次应被物理删除
-    import sqlite3
     conn = sqlite3.connect("/tmp/pdd-test-groups.db")
     past = time.time() - 90000
     conn.execute("INSERT INTO groups VALUES (?,?,?,?,?,?,?,?,?,?)",

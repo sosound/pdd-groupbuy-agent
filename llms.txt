@@ -18,7 +18,7 @@
 
 ## 工具
 
-- post_group(code)：传入拼多多分享口令原文，自动识别商品名/团价/人数/差几人
+- post_group(code)：传入拼多多分享口令原文，自动识别商品名/团价/人数/差几人；同一口令重发带新差人数可更新大厅显示，members_needed=0 表示已成团
 - search_groups(keyword)：搜正在凑人的团，返回口令
 - get_group_status(group_id)：查团是否已满/过期
 

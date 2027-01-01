@@ -32,7 +32,9 @@ TOOLS = [
             "当用户有拼多多分享口令、团还差人、想找人参团时调用。"
             "传入拼多多分享口令原文，服务自动识别商品名、团价、几人团、还差几人。免注册。"
             "返回 group_id 及同款已有团列表（similar_open_groups），若列表非空应优先建议用户参已有团。"
-            "同一口令重复调用返回已有 group_id，不重复挂团。"
+            "同一口令重复调用返回已有 group_id，不重复挂团；带上新的还差人数"
+            "（口令原文里的仅剩名额或 members_needed）会更新大厅显示的人数，"
+            "有人拼入后应这样同步，members_needed 传 0 表示已成团。"
         ),
         "inputSchema": {
             "type": "object",
@@ -209,9 +211,34 @@ def post_group(args):
         conn = db()
         purge_expired(conn, now)
         existing = conn.execute("SELECT * FROM groups WHERE code_hash=?", (code_hash,)).fetchone()
+        if not existing:
+            # 存量团在 normalize_code 上线前存的是整段口令原文、哈希也按原文算，
+            # 裸口令重发按哈希查不到会误挂新团（2027-01-01 鸭腿团同步人数时实测）。
+            # 兜底按规范化后的口令段比对存量行。
+            for row in conn.execute("SELECT * FROM groups WHERE expires_at>?", (now,)):
+                if normalize_code(row["code"]) == code:
+                    existing = row
+                    break
         if existing and existing["expires_at"] > now:
+            # 同一口令重复发 = 更新状态：有人拼入后差人数会变，大厅不能一直挂旧人数
+            # （2027-01-01 鸭腿团实测：订单已差1人，大厅仍显示差2人且无任何更新入口）。
+            # 只更新这次明确带来的字段；裸口令没带人数时不覆盖已有值。
+            # members_needed 传 0 表示已成团，搜团/最新列表会自动排除、状态变 full。
+            updates = {k: parsed[k] for k in ("members_needed", "group_size")
+                       if parsed.get(k) is not None and parsed[k] != existing[k]}
+            if existing["code"] != code:  # 存量整段原文顺手迁移成规范裸口令段
+                updates["code"] = code
+                updates["code_hash"] = code_hash
+            if updates:
+                sets = ", ".join(f"{k}=?" for k in updates)
+                conn.execute(f"UPDATE groups SET {sets} WHERE group_id=?",
+                             (*updates.values(), existing["group_id"]))
+                conn.commit()
+                existing = conn.execute("SELECT * FROM groups WHERE group_id=?",
+                                        (existing["group_id"],)).fetchone()
             g = row_to_group(existing, now)
             g["already_posted"] = True
+            g["updated"] = bool(updates)
             g["similar_open_groups"] = similar(conn, g["product_name"], g["group_id"], now)
             conn.close()
             return g
