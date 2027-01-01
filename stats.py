@@ -3,7 +3,9 @@
 
 用法: python3 stats.py [--db groups.db] [--days 7]
 分类口径:
-- 真调用: tools/call 与 REST 搜团/发团/查状态，且 UA 不是爬虫、自测标记
+- 真调用: tools/call、REST 搜团/发团/查状态、Web 大厅动作（看大厅/看团/
+  复制口令/分享/最新列表/口令预览），且 UA 不是爬虫、自测标记；
+  transport=web 为真人网页流量，mcp/rest 为 Agent 调用
 - 爬虫/探活: initialize/tools/list/ping/发现文件，以及爬虫 UA 的任何请求
 - 自测: UA 含 crater-selftest
 事件由 server.py 写入同库 events 表（不记口令，IP 只存哈希）。
@@ -18,7 +20,9 @@ CRAWLER_WORDS = (
     "agensus", "sealkeeper", "toolhub", "allagents", "agentprobe", "duami",
     "boternity", "mcp-index", "mcp-scraper", "gptbot", "baiduspider",
 )
-REAL_ACTIONS = ("search_groups", "post_group", "get_group_status")
+REAL_ACTIONS = ("search_groups", "post_group", "get_group_status",
+                "latest_groups", "parse_code", "view_home", "view_group",
+                "copy_code", "share_click")
 
 
 def classify(transport, action, ua):
@@ -76,7 +80,7 @@ def main():
             print(f"    {fmt(r['ts'])} {r['transport']} {r['action']} "
                   f"kw={r['keyword'] or '-'} 结果={r['result_count']} ok={r['ok']} UA={(r['ua'] or '')[:60]}")
     else:
-        print("\n真调用 0 次（还没有外部 Agent 真正搜团/发团）")
+        print("\n真调用 0 次（还没有真人或外部 Agent 真正搜团/发团）")
 
     crawler = buckets["crawler"]
     if crawler:

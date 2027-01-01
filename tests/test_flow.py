@@ -10,10 +10,12 @@ BASE = f"http://127.0.0.1:{PORT}"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def req(method, path, body=None, ua=None):
+def req(method, path, body=None, ua=None, headers_extra=None):
     headers = {"Content-Type": "application/json"}
     if ua:
         headers["User-Agent"] = ua
+    if headers_extra:
+        headers.update(headers_extra)
     r = urllib.request.Request(BASE + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
         headers=headers)
@@ -113,6 +115,61 @@ try:
     status, _ = req("POST", "/api/v1/groups", {"code": "短"})
     check("REST 坏口令 422", status == 422)
 
+    # Web 大厅：首页是真人入口（搜团/发团），Agent 接入说明保留
+    status, text = req("GET", "/")
+    check("Web 首页含搜团/发团/Agent 接入", status == 200
+          and "最新正在凑人的团" in text and "发我的团" in text and "/mcp" in text)
+
+    # 最新列表：最多 10 个、最新在前、不返回总数
+    status, text = req("GET", "/api/v1/latest", headers_extra={"X-Client": "web"})
+    latest = json.loads(text)
+    check("最新列表不公开总数", status == 200 and "total" not in latest
+          and "count" not in latest and len(latest["groups"]) <= 10)
+    check("最新列表含刚发的团且最新在前",
+          latest["groups"][0]["group_id"] == g4["group_id"],
+          str([x["group_id"] for x in latest["groups"]]))
+
+    # 口令预览：只识别不挂团，并提示同款已有团
+    code4 = "W:/⇥EXAMPLECODE000⇤ 复制并打开拼多多APP，9.90元拼团购买预览测试纸巾整箱...，仅剩2个名额"
+    status, text = req("POST", "/api/v1/parse", {"code": code4},
+                       headers_extra={"X-Client": "web"})
+    prev = json.loads(text)
+    check("口令预览识别商品/团价/差人", status == 200
+          and "纸巾" in (prev["product_name"] or "")
+          and prev["group_price_yuan"] == 9.90 and prev["members_needed"] == 2)
+    out = call("search_groups", {"keyword": "预览测试纸巾"})
+    check("预览不挂团", out["groups"] == [])
+    status, _ = req("POST", "/api/v1/parse", {"code": "短"},
+                    headers_extra={"X-Client": "web"})
+    check("预览坏口令 422", status == 422)
+
+    # Web 发团与 Agent 同池：网页发的团 Agent 能搜到
+    status, text = req("POST", "/api/v1/groups",
+                       {"code": code4, "product_name": "预览测试纸巾整箱",
+                        "group_price_yuan": 9.90, "members_needed": 2},
+                       headers_extra={"X-Client": "web"})
+    web_g = json.loads(text)
+    check("Web 发团成功", status == 201 and bool(web_g["group_id"]))
+    out = call("search_groups", {"keyword": "预览测试纸巾"})
+    check("Agent 搜到 Web 发的团（同池）",
+          len(out["groups"]) == 1 and out["groups"][0]["group_id"] == web_g["group_id"])
+
+    # 团详情页：可分享、含复制口令；不存在的团 404
+    status, text = req("GET", f"/g/{web_g['group_id']}")
+    check("团详情页含商品与复制口令", status == 200
+          and "预览测试纸巾" in text and "复制口令" in text
+          and "EXAMPLECODE000" in text)
+    status, text = req("GET", "/g/000000000000")
+    check("不存在的团详情 404", status == 404 and "不在了" in text)
+
+    # Web 行为统计：白名单动作入账，乱动作拒绝
+    status, _ = req("POST", "/api/v1/events", {"action": "copy_code"},
+                    headers_extra={"X-Client": "web"})
+    check("Web 复制事件入账接口", status == 200)
+    status, _ = req("POST", "/api/v1/events", {"action": "hack"},
+                    headers_extra={"X-Client": "web"})
+    check("Web 事件白名单外拒绝", status == 422)
+
     # 发现文件
     for path in ["/llms.txt", "/.well-known/mcp/server-card.json",
                  "/.well-known/ai-catalog.json", "/.well-known/agent-card.json", "/openapi.yaml"]:
@@ -142,6 +199,8 @@ try:
     check("统计事件已记录", len(ev) >= 10, str(len(ev)))
     check("统计记搜索词", any(e[2] == "空气炸锅" for e in ev))
     check("统计不记口令", all("EXAMPLECODE" not in (e[2] or "") for e in ev))
+    check("统计区分 Web 流量", any(e[0] == "web" and e[1] == "copy_code" for e in ev)
+          and any(e[0] == "web" and e[1] == "post_group" for e in ev))
     out = subprocess.run([sys.executable, os.path.join(HERE, "stats.py"),
                           "--db", "/tmp/pdd-test-groups.db", "--days", "1"],
                          capture_output=True, text=True)

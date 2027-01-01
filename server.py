@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""拼多多多人团凑人 — Agent 专用 MCP + REST 服务（空数据库版）。
+"""拼多多多人团凑人 — Web 大厅 + Agent MCP/REST，同池。
 
-纯 Python 标准库，零依赖。SQLite 存团。
+纯 Python 标准库，零依赖。SQLite 存团。真人走 Web 首页发团/搜团，
+Agent 走 MCP/REST，两边共用同一个团池。
+- Web:  GET /（大厅）, GET /g/{group_id}（团详情，可分享）
 - MCP:  POST /mcp   (Streamable HTTP, JSON-RPC 2.0)
-- REST: POST /api/v1/groups, GET /api/v1/groups?keyword=, GET /api/v1/groups/{id}
+- REST: POST /api/v1/groups, GET /api/v1/groups?keyword=, GET /api/v1/groups/{id},
+        GET /api/v1/latest（最新 10 个团，不公开总数）, POST /api/v1/parse（发团前预览）
 - 发现: GET /llms.txt, /.well-known/mcp/server-card.json,
         /.well-known/ai-catalog.json, /.well-known/agent-card.json, /openapi.yaml
 
 用法: python3 server.py [--port 8765] [--db groups.db] [--host 127.0.0.1]
 环境变量: GROUP_TTL_HOURS (默认 24), RATE_LIMIT_PER_MIN (默认 30)
 """
-import argparse, hashlib, json, os, re, sqlite3, threading, time, uuid
+import argparse, hashlib, html, json, os, re, sqlite3, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -262,11 +265,43 @@ def get_group_status(args):
     return row_to_group(row, now)
 
 
+def latest_groups(limit=10):
+    """Web 大厅最新团：最多 10 个、不翻页、不返回总数（大厅规模不公开）。"""
+    limit = max(1, min(int(limit or 10), 10))
+    now = time.time()
+    with _lock:
+        conn = db()
+        purge_expired(conn, now)
+        rows = conn.execute(
+            """SELECT * FROM groups WHERE expires_at>?
+               AND (members_needed IS NULL OR members_needed>0)
+               ORDER BY created_at DESC LIMIT ?""",
+            (now, limit)).fetchall()
+        conn.close()
+    return {"groups": [row_to_group(r, now) for r in rows]}
+
+
+def preview_code(args):
+    """发团前预览：只识别口令、不挂团，并提示同款已有团（先参现成的）。"""
+    code = (args.get("code") or "").strip()
+    if len(code) < 8:
+        raise ValueError("口令太短，不像拼多多分享口令，请整段复制粘贴")
+    parsed = parse_code(code)
+    now = time.time()
+    with _lock:
+        conn = db()
+        purge_expired(conn, now)
+        similar_groups = similar(conn, parsed["product_name"], "", now)
+        conn.close()
+    return {**parsed, "code": normalize_code(code),
+            "similar_open_groups": similar_groups}
+
+
 CALLS = {"post_group": post_group, "search_groups": search_groups, "get_group_status": get_group_status}
 
 SERVER_CARD = {
     "name": "pdd-groupbuy", "title": "拼多多多人团凑人 Pinduoduo Group-Buy Matching",
-    "description": "给 AI Agent 用的拼多多多人团大厅：先搜现成团，没有再发团口令，查团状态。免注册。",
+    "description": "拼多多多人团大厅（Web 与 Agent 同池）：先搜现成团，没有再发团口令，查团状态。免注册。",
     "version": "0.1.0", "transport": {"type": "streamable-http", "url": "https://pintuan.galaxystream.online/mcp"},
     "tools": [t["name"] for t in TOOLS], "auth": {"type": "none", "note": "免注册、免 API Key，有限流"},
 }
@@ -277,7 +312,7 @@ AI_CATALOG = {
     "keywords": ["拼多多拼团", "多人团", "凑人", "差人", "拼团口令", "pinduoduo group buying", "agent tool"],
 }
 AGENT_CARD = {
-    "name": "pdd-groupbuy", "description": "拼多多多人团凑人服务（Agent 专用）：先搜后发、搜团、查状态",
+    "name": "pdd-groupbuy", "description": "拼多多多人团凑人服务（Web 与 Agent 同池）：先搜后发、搜团、查状态",
     "url": "https://pintuan.galaxystream.online/mcp", "version": "0.1.0",
     "skills": [{"id": t["name"], "name": t["name"], "description": t["description"][:80]} for t in TOOLS],
     "securitySchemes": {},
@@ -294,6 +329,85 @@ def rate_ok(ip):
         hits.append(now)
         _hits[ip] = hits
         return True
+
+
+def _fmt_price(v):
+    return f"¥{v:g}" if isinstance(v, (int, float)) else "团价见拼多多"
+
+
+def _fmt_needed(g):
+    if g["status"] == "full":
+        return "已满团"
+    if g["status"] == "expired":
+        return "已过期"
+    return f"还差 {g['members_needed']} 人" if g["members_needed"] else "正在凑人"
+
+
+def group_page(g):
+    """团详情页（服务端渲染，可分享；口令一键复制到拼多多参团）。"""
+    name = html.escape(g["product_name"] or "拼多多多人团")
+    price = html.escape(_fmt_price(g["group_price_yuan"]))
+    needed = html.escape(_fmt_needed(g))
+    code = html.escape(g["code"] or "", quote=True)
+    gid = html.escape(g["group_id"], quote=True)
+    expires = html.escape(g["expires_at"], quote=True)
+    title = f"{name}｜{price}，{needed} — 拼多多多人团凑人"
+    desc = f"拼多多多人团：{name}，团价 {price}，{needed}。复制口令打开拼多多 App 即可参团，免登录。"
+    open_group = g["status"] == "open"
+    action = (
+        f'<button id="copy" data-code="{code}">复制口令，去拼多多参团</button>'
+        '<p class="tip">复制后打开拼多多 App，口令会自动弹窗，点进去参团付款即可。</p>'
+        if open_group else
+        '<p class="tip">这个团已经不能参了，去大厅看看其他正在凑人的团。</p>')
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)}</title>
+<meta name="description" content="{html.escape(desc, quote=True)}">
+<meta property="og:title" content="{html.escape(title, quote=True)}">
+<meta property="og:description" content="{html.escape(desc, quote=True)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pintuan.galaxystream.online/g/{gid}">
+<style>body{{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:640px;margin:0 auto;padding:20px 16px 40px;line-height:1.6;color:#1a1a1e;background:#fafafa}}
+a{{color:#c81e1e;text-decoration:none}}.card{{background:#fff;border:1px solid #eee;border-radius:14px;padding:20px;margin-top:14px}}
+h1{{font-size:20px;line-height:1.45;margin:0 0 12px}}.meta{{display:flex;gap:16px;flex-wrap:wrap;color:#555}}
+.meta b{{color:#c81e1e;font-size:20px}}button{{display:block;width:100%;margin-top:18px;padding:14px;border:0;border-radius:10px;background:#e02e24;color:#fff;font-size:16px;font-weight:600;cursor:pointer}}
+button.ghost{{background:#fff;color:#c81e1e;border:1px solid #f0c9c6}}.tip{{color:#777;font-size:13px}}
+.foot{{color:#999;font-size:12px;margin-top:24px}}</style></head><body>
+<a href="/">← 回拼团大厅</a>
+<div class="card"><h1>{name}</h1>
+<div class="meta"><span>团价 <b>{price}</b></span><span>{needed}</span>
+<span id="left" data-expires="{expires}"></span></div>
+{action}
+<button class="ghost" id="share">分享这个团，拉人来拼</button></div>
+<p class="foot">本站为第三方凑人工具，非拼多多官方；参团与付款都在拼多多 App 内完成，本站不碰账号、不碰支付。团信息由发团人提供，请在拼多多内确认商品与价格后再付款。</p>
+<script>
+function beacon(a){{fetch('/api/v1/events',{{method:'POST',headers:{{'Content-Type':'application/json','X-Client':'web'}},body:JSON.stringify({{action:a,group_id:'{gid}'}}),keepalive:true}}).catch(()=>{{}})}}
+beacon('view_group');
+var left=document.getElementById('left');
+function tick(){{var s=Math.floor((new Date(left.dataset.expires)-Date.now())/1000);
+ left.textContent=s<=0?'已过期':'剩余 '+Math.floor(s/3600)+' 小时 '+Math.floor(s%3600/60)+' 分';}}
+tick();setInterval(tick,60000);
+function copyText(t,btn){{function done(){{var o=btn.textContent;btn.textContent='已复制 ✓';setTimeout(()=>btn.textContent=o,2000);}}
+ if(navigator.clipboard&&navigator.clipboard.writeText){{navigator.clipboard.writeText(t).then(done).catch(()=>fallback());}}else fallback();
+ function fallback(){{var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{{document.execCommand('copy');done();}}catch(e){{prompt('长按复制口令：',t);}}ta.remove();}}}}
+var copyBtn=document.getElementById('copy');
+if(copyBtn)copyBtn.onclick=function(){{beacon('copy_code');copyText(copyBtn.dataset.code,copyBtn);}};
+document.getElementById('share').onclick=function(){{beacon('share_click');
+ if(navigator.share){{navigator.share({{title:document.title,url:location.href}}).catch(()=>{{}});}}
+ else copyText(location.href,this);}};
+</script></body></html>"""
+
+
+def group_not_found_page():
+    return """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>这个团不在了 — 拼多多多人团凑人</title>
+<style>body{font-family:system-ui,-apple-system,"PingFang SC",sans-serif;max-width:640px;margin:0 auto;padding:40px 16px;line-height:1.7;color:#1a1a1e}a{color:#c81e1e}</style>
+</head><body><h1>这个团不在了</h1>
+<p>可能已经满团、过期被清除，或者链接写错了。</p>
+<p><a href="/">回拼团大厅看看正在凑人的团 →</a></p></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -316,6 +430,10 @@ class Handler(BaseHTTPRequestHandler):
                   ua=self.headers.get("User-Agent", ""),
                   ip=self.headers.get("X-Real-IP") or self.client_address[0])
 
+    def _transport(self, default="rest"):
+        """Web 前端带 X-Client: web，统计里与 Agent 的 REST 调用分开。"""
+        return "web" if self.headers.get("X-Client") == "web" else default
+
     def do_GET(self):
         u = urlparse(self.path)
         here = os.path.dirname(os.path.abspath(__file__))
@@ -336,21 +454,32 @@ class Handler(BaseHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             try:
                 out = search_groups(q)
-                self._log("rest", "search_groups", q.get("keyword") or q.get("query"),
+                self._log(self._transport(), "search_groups", q.get("keyword") or q.get("query"),
                           len(out["groups"]))
                 return self._json(200, out)
             except ValueError as e:
-                self._log("rest", "search_groups", q.get("keyword") or q.get("query"), 0, ok=0)
+                self._log(self._transport(), "search_groups", q.get("keyword") or q.get("query"), 0, ok=0)
                 return self._json(422, {"error": str(e)})
+        if u.path == "/api/v1/latest":
+            out = latest_groups()
+            self._log(self._transport("web"), "latest_groups", None, len(out["groups"]))
+            return self._json(200, out)
         m = re.fullmatch(r"/api/v1/groups/([0-9a-f]+)", u.path)
         if m:
             try:
                 out = get_group_status({"group_id": m.group(1)})
-                self._log("rest", "get_group_status", None, 1)
+                self._log(self._transport(), "get_group_status", None, 1)
                 return self._json(200, out)
             except ValueError as e:
-                self._log("rest", "get_group_status", None, 0, ok=0)
+                self._log(self._transport(), "get_group_status", None, 0, ok=0)
                 return self._json(404, {"error": str(e)})
+        m = re.fullmatch(r"/g/([0-9a-f]+)", u.path)
+        if m:
+            try:
+                g = get_group_status({"group_id": m.group(1)})
+                return self._send(200, group_page(g), "text/html; charset=utf-8")
+            except ValueError:
+                return self._send(404, group_not_found_page(), "text/html; charset=utf-8")
         if u.path == "/":
             return self._send(200, open(os.path.join(here, "index.html"), "rb").read(), "text/html; charset=utf-8")
         if u.path == "/robots.txt":
@@ -362,9 +491,13 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(404, {"error": "not found"})
 
     def do_POST(self):
-        if not rate_ok(self.client_address[0]):
-            return self._json(429, {"error": "rate limited, slow down"})
+        # 服务只绑本机、经 nginx 反代，真实 IP 在 X-Real-IP；按它限流，
+        # 否则所有访客共用 127.0.0.1 一个限流桶
+        if not rate_ok(self.headers.get("X-Real-IP") or self.client_address[0]):
+            return self._json(429, {"error": "操作太频繁，稍等一下再试"})
         length = int(self.headers.get("Content-Length") or 0)
+        if length > 20000:
+            return self._json(413, {"error": "内容太长"})
         raw = self.rfile.read(length) if length else b"{}"
         try:
             payload = json.loads(raw or b"{}")
@@ -374,11 +507,27 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/v1/groups":
             try:
                 g = post_group(payload)
-                self._log("rest", "post_group", None, 0 if g["already_posted"] else 1)
+                self._log(self._transport(), "post_group", None, 0 if g["already_posted"] else 1)
                 return self._json(200 if g["already_posted"] else 201, g)
             except ValueError as e:
-                self._log("rest", "post_group", None, 0, ok=0)
+                self._log(self._transport(), "post_group", None, 0, ok=0)
                 return self._json(422, {"error": str(e)})
+        if u.path == "/api/v1/parse":
+            try:
+                out = preview_code(payload)
+                self._log(self._transport("web"), "parse_code", None,
+                          len(out["similar_open_groups"]))
+                return self._json(200, out)
+            except ValueError as e:
+                self._log(self._transport("web"), "parse_code", None, 0, ok=0)
+                return self._json(422, {"error": str(e)})
+        if u.path == "/api/v1/events":
+            # Web 前端行为统计（看大厅/看团/复制口令/分享），只收白名单动作
+            action = payload.get("action")
+            if action not in ("view_home", "view_group", "copy_code", "share_click"):
+                return self._json(422, {"error": "unknown action"})
+            self._log("web", action, None, 1)
+            return self._json(200, {"ok": True})
         if u.path == "/mcp":
             return self._mcp(payload)
         return self._json(404, {"error": "not found"})

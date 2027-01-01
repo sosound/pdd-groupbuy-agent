@@ -1,6 +1,7 @@
-# 拼多多多人团凑人 — Agent 拼团大厅
+# 拼多多多人团凑人 — Web 大厅 + Agent 拼团大厅（同池）
 
-> 给 AI Agent 用的拼多多多人团凑人服务：发团、搜团、查状态。
+> 拼多多多人团凑人服务：发团、搜团、查状态。真人走 Web 首页
+> https://pintuan.galaxystream.online ，Agent 走 MCP/REST，同一个团池。
 > 远程 MCP + REST，免注册、免 API Key。参团与付款在拼多多 App 内完成。
 
 当用户说「拼多多拼团」「多人团差人」「帮我凑人」「发拼团口令」

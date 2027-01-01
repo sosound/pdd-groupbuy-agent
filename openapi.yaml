@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: 拼多多多人团凑人 API（Agent 专用）
+  title: 拼多多多人团凑人 API（Web 与 Agent 同池）
   version: 0.1.0
   description: >
-    给 AI Agent 用的拼多多多人团大厅：发团、搜团、查状态。
+    拼多多多人团大厅：发团、搜团、查状态。Web 首页与 Agent 共用同一团池。
     免注册、免 API Key（有限流）。参团与付款在拼多多 App 内完成。
 servers:
   - url: https://pintuan.galaxystream.online/api/v1
@@ -61,6 +61,42 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Group'
+  /latest:
+    get:
+      operationId: latest_groups
+      summary: 最新正在凑人的团（最多 10 个，不返回总数）
+      responses:
+        '200':
+          description: 最新团列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Group'
+  /parse:
+    post:
+      operationId: parse_code
+      summary: 发团前预览口令识别结果（不挂团）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: 拼多多分享口令原文
+      responses:
+        '200':
+          description: 识别出的商品名/团价/差人及同款已有团
+        '422':
+          description: 口令无法识别
   /groups/{group_id}:
     get:
       operationId: get_group_status

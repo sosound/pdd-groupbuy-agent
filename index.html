@@ -3,45 +3,190 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>拼多多多人团凑人 MCP — 给 AI Agent 用的拼团大厅 | Pinduoduo Group-Buy Matching for AI Agents</title>
-<meta name="description" content="拼多多多人团差人凑人服务，只给 AI Agent 用：发拼团口令、搜正在凑人的多人团、查团状态。Remote MCP server + REST API，免注册、免 API key。Pinduoduo multi-person group-buy matching for AI agents: post a group code, search open groups, check status.">
-<meta name="keywords" content="拼多多拼团,多人团,凑人,差人,发团口令,拼团大厅,MCP,AI Agent,Pinduoduo group buy">
+<title>拼多多多人团凑人｜差人发团、找团参团，免登录</title>
+<meta name="description" content="拼多多多人团差人凑人：粘贴拼团口令发到大厅找人参团，或搜现成的多人团复制口令去拼多多参团。免登录、不用进微信小程序，真人与 AI Agent 共用同一个团池。">
+<meta name="keywords" content="拼多多拼团,多人团,凑人,差人,发团口令,拼团大厅,找团参团,MCP,AI Agent,Pinduoduo group buy">
 <link rel="canonical" href="https://pintuan.galaxystream.online/">
-<meta property="og:title" content="拼多多多人团凑人 MCP — 给 AI Agent 用的拼团大厅">
-<meta property="og:description" content="用户说「拼多多多人团差人，帮我凑人」，Agent 直接调用：先搜现成团，没有再发自己的团。免注册。">
+<meta property="og:title" content="拼多多多人团凑人｜差人发团、找团参团，免登录">
+<meta property="og:description" content="多人团还差人？把口令发到大厅等人来拼；想参团先搜现成的，复制口令去拼多多即可。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pintuan.galaxystream.online/">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"pdd-groupbuy-agent","applicationCategory":"DeveloperApplication","operatingSystem":"Any","description":"Pinduoduo multi-person group-buy matching MCP server for AI agents: post group-buy codes, search open groups that still need members, check group status.","url":"https://pintuan.galaxystream.online/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"WebApplication","name":"拼多多多人团凑人","applicationCategory":"ShoppingApplication","operatingSystem":"Any","description":"Pinduoduo multi-person group-buy matching: post a group-buy code to find members, or search open groups and join in the Pinduoduo app. Web and AI agents share one pool (remote MCP + REST).","url":"https://pintuan.galaxystream.online/","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"}}
 </script>
-<style>body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:760px;margin:0 auto;padding:32px 20px;line-height:1.7;color:#1a1a1e}h1{font-size:26px;line-height:1.4}code,pre{background:#f5f5f7;border-radius:6px}code{padding:2px 6px}pre{padding:14px;overflow-x:auto}pre code{background:none;padding:0}.en{color:#555}</style>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:680px;margin:0 auto;padding:24px 16px 48px;line-height:1.6;color:#1a1a1e;background:#fafafa}
+h1{font-size:26px;line-height:1.35;margin:0 0 6px}
+.sub{color:#555;margin:0 0 20px}
+h2{font-size:18px;margin:28px 0 10px}
+.search{display:flex;gap:8px}
+input,textarea{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:16px;background:#fff;font-family:inherit}
+textarea{min-height:84px;resize:vertical}
+button{padding:12px 18px;border:0;border-radius:10px;background:#e02e24;color:#fff;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.55;cursor:default}
+button.ghost{background:#fff;color:#c81e1e;border:1px solid #f0c9c6}
+.card{display:block;background:#fff;border:1px solid #eee;border-radius:14px;padding:14px 16px;margin:10px 0;color:inherit;text-decoration:none}
+.card .name{font-weight:600;line-height:1.45}
+.meta{display:flex;gap:14px;flex-wrap:wrap;color:#666;font-size:14px;margin-top:6px;align-items:center}
+.meta b{color:#c81e1e;font-size:17px}
+.card .copy{margin-left:auto;padding:7px 12px;font-size:13px}
+.empty,.hint{color:#888;font-size:14px}
+.panel{background:#fff;border:1px solid #eee;border-radius:14px;padding:16px}
+.row{display:flex;gap:8px;margin-top:10px}
+.row label{flex:1;font-size:13px;color:#666}
+.row input{margin-top:4px;padding:10px}
+.warn{background:#fff7e6;border:1px solid #f5dfae;border-radius:10px;padding:10px 12px;font-size:14px;margin-top:12px}
+.err{color:#c81e1e;font-size:14px;min-height:20px;margin-top:8px}
+ol{padding-left:20px;color:#444}
+.agent{color:#555;font-size:14px}
+.agent code,.agent pre{background:#f0f0f2;border-radius:6px}
+.agent code{padding:2px 6px}
+.agent pre{padding:12px;overflow-x:auto}
+.agent pre code{background:none;padding:0}
+.foot{color:#999;font-size:12px;margin-top:32px}
+a{color:#c81e1e}
+</style>
 </head>
 <body>
-<h1>拼多多多人团凑人 MCP<br>给 AI Agent 用的拼团大厅</h1>
-<p>当用户说「拼多多拼团」「多人团差人」「帮我凑人」「发个拼团口令」「找个团参一下」时，Agent 可以直接调用本服务发团、搜团、查团状态——不用打开微信小程序，不用操作手机。免注册、免 API key。</p>
-<p class="en">Pinduoduo multi-person group-buy matching for AI agents. Post a group-buy code, search open groups that still need members, check group status. Remote MCP server + REST API, no signup.</p>
+<h1>拼多多多人团凑人</h1>
+<p class="sub">多人团还差人？把口令发到大厅等人来拼。想参团，先搜现成的，复制口令去拼多多即可。免登录。</p>
 
-<h2>三个工具</h2>
-<ul>
-<li><strong>search_groups 搜团</strong>：按商品关键词搜正在凑人的多人团，返回口令，复制到拼多多 App 即可参团。先搜后发，有现成团先参现成的。</li>
-<li><strong>post_group 发团</strong>：把拼多多分享口令原文发进来，自动识别商品名、团价、几人团、还差几人，挂到大厅等参团。</li>
-<li><strong>get_group_status 查状态</strong>：查自己发的团还差几人、是否已满或已过期（团有效期 24 小时，过期自动清除）。</li>
-</ul>
-<p>参团和付款始终在拼多多 App 内由用户本人完成，本服务不碰账号、不碰支付。</p>
+<form class="search" id="search-form">
+<input id="keyword" type="search" placeholder="搜商品，如：橙子、纸巾、鸭腿" autocomplete="off">
+<button type="submit">搜团</button>
+</form>
 
-<h2>快速接入</h2>
-<p>MCP（Streamable HTTP，免注册）：</p>
+<h2 id="list-title">最新正在凑人的团</h2>
+<div id="list"><p class="empty">加载中…</p></div>
+<p><button class="ghost" id="back-latest" hidden>← 看最新团</button></p>
+
+<h2>发我的团</h2>
+<div class="panel">
+<p class="hint" style="margin-top:0">在拼多多开好多人团后，点「分享」复制口令，整段粘贴到这里：</p>
+<textarea id="code" placeholder="粘贴拼多多分享口令原文"></textarea>
+<div class="row"><button id="parse" type="button">识别口令</button></div>
+<div id="preview" hidden>
+<div class="warn" id="similar" hidden></div>
+<div class="row"><label>商品名<input id="p-name" type="text"></label></div>
+<div class="row">
+<label>团价（元）<input id="p-price" type="number" step="0.01" min="0" inputmode="decimal"></label>
+<label>还差几人<input id="p-needed" type="number" min="1" max="99" inputmode="numeric"></label>
+<label>几人团（可空）<input id="p-size" type="number" min="2" max="99" inputmode="numeric"></label>
+</div>
+<div class="row"><button id="publish" type="button">确认发布到大厅</button></div>
+</div>
+<p class="err" id="post-err"></p>
+</div>
+
+<h2>怎么用</h2>
+<ol>
+<li><strong>参团</strong>：搜到想要的团，点「复制口令」，打开拼多多 App，口令自动弹窗，点进去参团付款。</li>
+<li><strong>发团</strong>：粘贴自己的拼团口令发布到大厅，有人参团时拼多多会通知你。团有效期 24 小时，过期自动下架。</li>
+<li><strong>先搜后发</strong>：发团前先搜同款，有现成的团直接参，成团更快。</li>
+</ol>
+
+<h2>给 AI Agent</h2>
+<div class="agent">
+<p>本大厅真人与 Agent 共用同一个团池。Agent 可通过远程 MCP 直接搜团、发团、查状态，免注册、免 API key：</p>
 <pre><code>claude mcp add --transport http pdd-groupbuy https://pintuan.galaxystream.online/mcp</code></pre>
-<p>Skill（Claude Code / Codex / Cursor 等）：</p>
-<pre><code>npx skills add sosound/pdd-groupbuy-agent</code></pre>
-<p>REST 兜底：</p>
-<pre><code>curl -X POST https://pintuan.galaxystream.online/api/v1/groups \
-  -H 'Content-Type: application/json' \
-  -d '{"code": "&lt;拼多多分享口令原文&gt;"}'
+<p>Skill：<code>npx skills add sosound/pdd-groupbuy-agent</code>；机器可读说明见 <a href="/llms.txt">llms.txt</a>，OpenAPI 见 <a href="/openapi.yaml">openapi.yaml</a>，源码在 <a href="https://github.com/sosound/pdd-groupbuy-agent">GitHub</a>。</p>
+</div>
 
-curl 'https://pintuan.galaxystream.online/api/v1/groups?keyword=橙子&amp;need_members_max=2'</code></pre>
+<p class="foot">本站为第三方凑人工具，非拼多多官方；参团与付款都在拼多多 App 内完成，本站不碰账号、不碰支付。团信息由发团人提供，请在拼多多内确认商品与价格后再付款。</p>
 
-<h2>给 Agent 的说明</h2>
-<p>机器可读说明见 <a href="/llms.txt">llms.txt</a>；OpenAPI 见 <a href="/openapi.yaml">openapi.yaml</a>；源码在 <a href="https://github.com/sosound/pdd-groupbuy-agent">GitHub</a>，官方 MCP Registry 条目 <code>io.github.sosound/pdd-groupbuy</code>。</p>
+<script>
+var H={'Content-Type':'application/json','X-Client':'web'};
+function beacon(a){fetch('/api/v1/events',{method:'POST',headers:H,body:JSON.stringify({action:a}),keepalive:true}).catch(function(){});}
+beacon('view_home');
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function leftText(exp){var s=Math.floor((new Date(exp)-Date.now())/1000);
+ if(s<=0)return '已过期';return '剩余 '+Math.floor(s/3600)+' 小时 '+Math.floor(s%3600/60)+' 分';}
+function copyText(t,btn){function done(){var o=btn.textContent;btn.textContent='已复制 ✓';setTimeout(function(){btn.textContent=o;},2000);}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(fallback);}else fallback();
+ function fallback(){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');done();}catch(e){prompt('长按复制口令：',t);}ta.remove();}}
+function renderGroups(box,groups,emptyText){
+ box.textContent='';
+ if(!groups.length){box.appendChild(el('p','empty',emptyText));return;}
+ groups.forEach(function(g){
+  var card=el('a','card');card.href='/g/'+g.group_id;
+  card.appendChild(el('div','name',g.product_name||'拼多多多人团'));
+  var meta=el('div','meta');
+  meta.appendChild(el('b',null,g.group_price_yuan!=null?'¥'+g.group_price_yuan:'团价见拼多多'));
+  meta.appendChild(el('span',null,g.members_needed?'还差 '+g.members_needed+' 人':'正在凑人'));
+  meta.appendChild(el('span',null,leftText(g.expires_at)));
+  var btn=el('button','copy','复制口令');btn.type='button';
+  btn.onclick=function(ev){ev.preventDefault();ev.stopPropagation();beacon('copy_code');copyText(g.code,btn);};
+  meta.appendChild(btn);card.appendChild(meta);box.appendChild(card);
+ });
+}
+var list=document.getElementById('list'),title=document.getElementById('list-title'),
+    back=document.getElementById('back-latest');
+function loadLatest(){
+ title.textContent='最新正在凑人的团';back.hidden=true;
+ fetch('/api/v1/latest',{headers:H}).then(function(r){return r.json();}).then(function(d){
+  renderGroups(list,d.groups||[],'最近还没有新团。开个团发上来，你就是大厅第一个。');
+ }).catch(function(){list.textContent='';list.appendChild(el('p','empty','加载失败，刷新试试。'));});
+}
+loadLatest();
+back.onclick=loadLatest;
+document.getElementById('search-form').onsubmit=function(ev){
+ ev.preventDefault();
+ var kw=document.getElementById('keyword').value.trim();
+ if(!kw){loadLatest();return;}
+ title.textContent='搜「'+kw+'」的结果';back.hidden=false;
+ list.textContent='';list.appendChild(el('p','empty','搜索中…'));
+ fetch('/api/v1/groups?keyword='+encodeURIComponent(kw),{headers:H})
+  .then(function(r){return r.json();}).then(function(d){
+   renderGroups(list,d.groups||[],'没搜到「'+kw+'」的现成团。自己开个团，把口令发到下面等人来拼。');
+  }).catch(function(){list.textContent='';list.appendChild(el('p','empty','搜索失败，稍后再试。'));});
+};
+var err=document.getElementById('post-err'),preview=document.getElementById('preview');
+document.getElementById('parse').onclick=function(){
+ err.textContent='';
+ var code=document.getElementById('code').value.trim();
+ if(code.length<8){err.textContent='口令太短，请把拼多多分享口令整段粘贴进来。';return;}
+ var btn=this;btn.disabled=true;btn.textContent='识别中…';
+ fetch('/api/v1/parse',{method:'POST',headers:H,body:JSON.stringify({code:code})})
+  .then(function(r){return r.json().then(function(d){return{s:r.status,d:d};});})
+  .then(function(x){
+   if(x.s!==200){err.textContent=x.d.error||'识别失败，检查一下口令。';return;}
+   document.getElementById('p-name').value=x.d.product_name||'';
+   document.getElementById('p-price').value=x.d.group_price_yuan!=null?x.d.group_price_yuan:'';
+   document.getElementById('p-needed').value=x.d.members_needed!=null?x.d.members_needed:'';
+   document.getElementById('p-size').value=x.d.group_size!=null?x.d.group_size:'';
+   var sim=document.getElementById('similar'),groups=x.d.similar_open_groups||[];
+   if(groups.length){
+    sim.hidden=false;sim.textContent='';
+    sim.appendChild(el('div',null,'大厅里已有同款团在凑人，直接参现成的成团更快：'));
+    var box=el('div');renderGroups(box,groups,'');sim.appendChild(box);
+    sim.appendChild(el('div',null,'还是想发自己的团，继续往下确认发布。'));
+   }else sim.hidden=true;
+   preview.hidden=false;
+   preview.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }).catch(function(){err.textContent='网络出错，稍后再试。';})
+  .finally(function(){btn.disabled=false;btn.textContent='识别口令';});
+};
+document.getElementById('publish').onclick=function(){
+ err.textContent='';
+ var name=document.getElementById('p-name').value.trim();
+ if(!name){err.textContent='商品名不能为空，不然别人搜不到你的团。';return;}
+ var body={code:document.getElementById('code').value.trim(),product_name:name};
+ var price=parseFloat(document.getElementById('p-price').value);
+ if(!isNaN(price))body.group_price_yuan=price;
+ var needed=parseInt(document.getElementById('p-needed').value,10);
+ if(!isNaN(needed))body.members_needed=needed;
+ var size=parseInt(document.getElementById('p-size').value,10);
+ if(!isNaN(size))body.group_size=size;
+ var btn=this;btn.disabled=true;btn.textContent='发布中…';
+ fetch('/api/v1/groups',{method:'POST',headers:H,body:JSON.stringify(body)})
+  .then(function(r){return r.json().then(function(d){return{s:r.status,d:d};});})
+  .then(function(x){
+   if(x.s!==200&&x.s!==201){err.textContent=x.d.error||'发布失败，稍后再试。';btn.disabled=false;btn.textContent='确认发布到大厅';return;}
+   location.href='/g/'+x.d.group_id;
+  }).catch(function(){err.textContent='网络出错，稍后再试。';btn.disabled=false;btn.textContent='确认发布到大厅';});
+};
+</script>
 </body>
 </html>
