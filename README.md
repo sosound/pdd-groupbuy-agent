@@ -60,7 +60,3 @@ OpenAPI：https://pintuan.galaxystream.online/openapi.yaml
 
 拼多多拼团、多人团、凑人、差人、发团、拼团口令、拼团大厅、Agent 工具、
 MCP server、Pinduoduo group buying、group-buy matching、AI agent tool。
-
-## 友情链接
-
-- [LINUX DO](https://linux.do) — 新的理想型社区
