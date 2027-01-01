@@ -134,6 +134,12 @@ document.getElementById('search-form').onsubmit=function(ev){
   }).catch(function(){list.textContent='';list.appendChild(el('p','empty','搜索失败，稍后再试。'));});
 };
 var err=document.getElementById('post-err');
+// 口令经网址转存会被 %XX 编码（⇥=%E2%87%A5），粘贴进来立刻解码显示
+document.getElementById('code').addEventListener('input',function(){
+ if(/%E2%87%A[45]/i.test(this.value)){
+  try{this.value=decodeURIComponent(this.value);}catch(e){}
+ }
+});
 document.getElementById('publish').onclick=function(){
  err.textContent='';
  var code=document.getElementById('code').value.trim();
