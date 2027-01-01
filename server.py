@@ -484,6 +484,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, open(os.path.join(here, "index.html"), "rb").read(), "text/html; charset=utf-8")
         if u.path == "/guide":
             return self._send(200, open(os.path.join(here, "guide.html"), "rb").read(), "text/html; charset=utf-8")
+        m = re.fullmatch(r"/([0-9a-f]{32})\.txt", u.path)
+        if m and os.path.exists(os.path.join(here, m.group(1) + ".txt")):
+            # IndexNow 密钥文件（公开，搜索引擎提交验证用）
+            return self._send(200, open(os.path.join(here, m.group(1) + ".txt"), "rb").read(),
+                              "text/plain; charset=utf-8")
         if u.path == "/robots.txt":
             return self._send(200, open(os.path.join(here, "robots.txt"), "rb").read(), "text/plain; charset=utf-8")
         if u.path == "/sitemap.xml":
