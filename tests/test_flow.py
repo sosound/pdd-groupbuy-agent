@@ -88,6 +88,14 @@ try:
     check("搜团按差人最少排序", out["groups"][0]["members_needed"] == 1,
           str([x["members_needed"] for x in out["groups"]]))
 
+    # 口令规范化：箭头被替换成生僻字时，存/返回的必须是 X:/⇥串码⇤ 裸口令段
+    # （2027-01-01 鸭腿团实测：ⰳ/Ⱝ 复制到拼多多不弹窗，换回 ⇥/⇤ 即弹）
+    code3 = "q:/ⰳEXAMPLECODE789Ⱝ 复制并打开拼多多APP，8.63元拼团购买测试鸭腿80g...，仅剩2个名额"
+    g4 = call("post_group", {"code": code3})
+    check("坏箭头口令规范化为裸口令段", g4["code"] == "q:/⇥EXAMPLECODE789⇤", g4["code"])
+    g5 = call("post_group", {"code": "q:/⇥EXAMPLECODE789⇤"})
+    check("整段与裸口令去重一致", g5["already_posted"] and g5["group_id"] == g4["group_id"])
+
     # 查状态
     st = call("get_group_status", {"group_id": g["group_id"]})
     check("查状态 open", st["status"] == "open" and st["members_needed"] == 3)

@@ -147,13 +147,24 @@ def parse_code(code):
             "group_size": size, "members_needed": needed}
 
 
+def normalize_code(text):
+    """把口令规范成拼多多能识别的裸口令段 X:/⇥串码⇤。
+    两边必须是左右箭头 ⇥/⇤，App 靠它们识别口令；转存途中箭头常被
+    替换成生僻字（如 ⰳ/Ⱝ，2027-01-01 鸭腿团实测复制后不弹窗，
+    换回箭头即弹）。识别不到该结构时原样返回（其他口令格式不动）。"""
+    m = re.search(r"([A-Za-z0-9]):/[^\x00-\x7f]([A-Za-z0-9]{6,32})[^\x00-\x7f]", text or "")
+    if m:
+        return f"{m.group(1)}:/⇥{m.group(2)}⇤"
+    return text
+
+
 def row_to_group(r, now):
     status = "expired" if r["expires_at"] <= now else ("full" if r["members_needed"] == 0 else "open")
     return {
         "group_id": r["group_id"], "product_name": r["product_name"],
         "group_price_yuan": r["group_price_yuan"], "group_size": r["group_size"],
         "members_needed": r["members_needed"], "category": r["category"],
-        "status": status, "code": r["code"],
+        "status": status, "code": normalize_code(r["code"]),
         "expires_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(r["expires_at"])),
     }
 
@@ -185,6 +196,7 @@ def post_group(args):
     if len(code) < 8:
         raise ValueError("code 太短，不像拼多多分享口令原文")
     parsed = parse_code(code)
+    code = normalize_code(code)  # 只存规范裸口令段，整段文字与裸口令去重一致
     for k in ("product_name", "group_price_yuan", "group_size", "members_needed"):
         if args.get(k) is not None:
             parsed[k] = args[k]
