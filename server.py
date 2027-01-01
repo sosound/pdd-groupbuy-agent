@@ -47,6 +47,7 @@ TOOLS = [
                 "members_needed": {"type": "integer", "description": "可选：还差几人"},
                 "action_text": {"type": "string", "description": "可选：按钮文案（展示端原样显示），不传按口令类型默认"},
                 "action_url": {"type": "string", "description": "可选：按钮点击跳转的链接，传了按钮即为跳转型"},
+                "expire_text": {"type": "string", "description": "可选：过期小字原文，传空串则不显示，不传按过期时刻默认生成"},
             },
             "required": ["code"],
         },
@@ -98,7 +99,7 @@ def db():
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(groups)")}
-    for col in ("action_text", "action_url"):
+    for col in ("action_text", "action_url", "expire_text"):
         if col not in cols:
             conn.execute(f"ALTER TABLE groups ADD COLUMN {col} TEXT")
     return conn
@@ -181,7 +182,10 @@ def row_to_group(r, now):
     needed = r["members_needed"]
     need_text = "" if needed is None else ("已成团" if needed == 0 else f"还差 {needed} 人")
     size_text = f"{r['group_size']} 人团" if r["group_size"] else ""
-    if status == "expired":
+    override = r["expire_text"] if "expire_text" in r.keys() else None
+    if override is not None:
+        expire_text = override
+    elif status == "expired":
         expire_text = "已过期"
     else:
         # 直接给北京时间的过期时刻，前端不做倒计时计算
@@ -263,7 +267,7 @@ def post_group(args):
             # members_needed 传 0 表示已成团，搜团/最新列表会自动排除、状态变 full。
             updates = {k: parsed[k] for k in ("members_needed", "group_size")
                        if parsed.get(k) is not None and parsed[k] != existing[k]}
-            for k in ("action_text", "action_url"):
+            for k in ("action_text", "action_url", "expire_text"):
                 if args.get(k) is not None and args[k] != existing[k]:
                     updates[k] = args[k]
             if existing["code"] != code:  # 存量整段原文顺手迁移成规范裸口令段
@@ -286,10 +290,11 @@ def post_group(args):
         conn.execute(
             "INSERT OR REPLACE INTO groups(group_id,code,code_hash,product_name,"
             "group_price_yuan,group_size,members_needed,category,created_at,expires_at,"
-            "action_text,action_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "action_text,action_url,expire_text) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (gid, code, code_hash, parsed["product_name"], parsed["group_price_yuan"],
              parsed["group_size"], parsed["members_needed"], args.get("category"),
-             now, now + TTL_HOURS * 3600, args.get("action_text"), args.get("action_url")))
+             now, now + TTL_HOURS * 3600, args.get("action_text"), args.get("action_url"),
+             args.get("expire_text")))
         conn.commit()
         row = conn.execute("SELECT * FROM groups WHERE group_id=?", (gid,)).fetchone()
         g = row_to_group(row, now)
