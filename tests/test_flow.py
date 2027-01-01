@@ -170,6 +170,10 @@ try:
                     headers_extra={"X-Client": "web"})
     check("Web 事件白名单外拒绝", status == 422)
 
+    status, text = req("GET", "/guide")
+    check("指南页可访问且含大厅入口", status == 200
+          and "多人团没人怎么办" in text and 'href="/"' in text)
+
     # 发现文件
     for path in ["/llms.txt", "/.well-known/mcp/server-card.json",
                  "/.well-known/ai-catalog.json", "/.well-known/agent-card.json", "/openapi.yaml"]:

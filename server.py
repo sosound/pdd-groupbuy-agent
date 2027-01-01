@@ -482,6 +482,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, group_not_found_page(), "text/html; charset=utf-8")
         if u.path == "/":
             return self._send(200, open(os.path.join(here, "index.html"), "rb").read(), "text/html; charset=utf-8")
+        if u.path == "/guide":
+            return self._send(200, open(os.path.join(here, "guide.html"), "rb").read(), "text/html; charset=utf-8")
         if u.path == "/robots.txt":
             return self._send(200, open(os.path.join(here, "robots.txt"), "rb").read(), "text/plain; charset=utf-8")
         if u.path == "/sitemap.xml":
