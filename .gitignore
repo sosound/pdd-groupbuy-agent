@@ -1,2 +1,4 @@
 *.db
 __pycache__/
+# 已知自有出口名单（含 IP 哈希）只放部署机本地，不进仓库
+stats_local.json

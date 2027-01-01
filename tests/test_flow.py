@@ -261,11 +261,25 @@ try:
     check("统计不记口令", all("EXAMPLECODE" not in (e[2] or "") for e in ev))
     check("统计区分 Web 流量", any(e[0] == "web" and e[1] == "copy_code" for e in ev)
           and any(e[0] == "web" and e[1] == "post_group" for e in ev))
+    # 自有小程序与自测标记单独成类，不混进外部真调用
+    req("GET", "/api/v1/groups?keyword=" + urllib.request.quote("空气炸锅"),
+        ua="guli-toolbox-miniprogram/1.0")
+    req("GET", "/api/v1/groups?keyword=" + urllib.request.quote("空气炸锅"),
+        ua="crater-selftest")
     out = subprocess.run([sys.executable, os.path.join(HERE, "stats.py"),
                           "--db", "/tmp/pdd-test-groups.db", "--days", "1"],
                          capture_output=True, text=True)
     check("stats 报表分清真调用/爬虫", "真调用" in out.stdout and "爬虫/探活" in out.stdout
           and "空气炸锅" in out.stdout, out.stdout[:200])
+    check("stats 自有小程序单独统计", "自有小程序 1 次" in out.stdout, out.stdout[:200])
+    check("stats 自测单独统计", "自测 1 次" in out.stdout, out.stdout[:200])
+    sys.path.insert(0, HERE)
+    import stats as stats_mod
+    check("stats 已知自有出口单独统计",
+          stats_mod.classify("web", "view_home", "Mozilla/5.0",
+                             "ownhash000000001", {"ownhash000000001"}) == "own"
+          and stats_mod.classify("web", "view_home", "Mozilla/5.0",
+                                 "otherhash0000001", {"ownhash000000001"}) == "real")
 
     print("\n全部通过")
 finally:
