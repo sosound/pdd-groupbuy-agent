@@ -15,7 +15,7 @@ Agent 走 MCP/REST，两边共用同一个团池。
 """
 import argparse, hashlib, html, json, os, re, sqlite3, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, unquote
 
 TTL_HOURS = float(os.environ.get("GROUP_TTL_HOURS", "24"))
 RATE_LIMIT = int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))
@@ -119,7 +119,7 @@ def log_event(transport, action, keyword=None, result_count=None, ok=1, ua="", i
 def parse_code(code):
     """从拼多多分享口令原文里启发式识别商品名/团价/人数/差几人。
     真实口令格式需拿样本校准；识别不到的字段返回 None，由 Agent 补传。"""
-    text = code.strip()
+    text = unquote(code.strip())  # 口令经网址转存会被 %XX 编码（⇥=%E2%87%A5），先解码
     price = None
     m = re.search(r"[¥￥]\s*(\d+(?:\.\d+)?)", text) or re.search(r"(\d+(?:\.\d+)?)\s*元", text)
     if m:
@@ -146,7 +146,9 @@ def parse_code(code):
         ln = re.sub(r"拼团价|快来参团|参团|拼单价", "", ln)
         return ln.strip(" 【】，,·-")
     lines = [clean(ln) for ln in text.splitlines()]
-    lines = [ln for ln in lines if len(ln) >= 4 and "拼多多" not in ln[:6]]
+    # 裸口令段本身不是商品名（只粘裸口令时 product_name 应为 None）
+    lines = [ln for ln in lines if len(ln) >= 4 and "拼多多" not in ln[:6]
+             and not re.fullmatch(r"[A-Za-z0-9]:/\S+", ln)]
     name = max(lines, key=len) if lines else None
     return {"product_name": name or None, "group_price_yuan": price,
             "group_size": size, "members_needed": needed}
@@ -157,7 +159,8 @@ def normalize_code(text):
     两边必须是左右箭头 ⇥/⇤，App 靠它们识别口令；转存途中箭头常被
     替换成生僻字（如 ⰳ/Ⱝ，2027-01-01 鸭腿团实测复制后不弹窗，
     换回箭头即弹）。识别不到该结构时原样返回（其他口令格式不动）。"""
-    m = re.search(r"([A-Za-z0-9]):/[^\x00-\x7f]([A-Za-z0-9]{6,32})[^\x00-\x7f]", text or "")
+    m = re.search(r"([A-Za-z0-9]):/[^\x00-\x7f]([A-Za-z0-9]{6,32})[^\x00-\x7f]",
+                  unquote(text or ""))
     if m:
         return f"{m.group(1)}:/⇥{m.group(2)}⇤"
     return text

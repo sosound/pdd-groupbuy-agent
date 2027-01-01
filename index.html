@@ -63,19 +63,9 @@ a{color:#c81e1e}
 
 <h2>发我的团</h2>
 <div class="panel">
-<p class="hint" style="margin-top:0">在拼多多开好多人团后，点「分享」复制口令，整段粘贴到这里：</p>
+<p class="hint" style="margin-top:0">在拼多多开好多人团后，点「分享」复制口令，整段粘贴到这里，点发布就行，不用填别的：</p>
 <textarea id="code" placeholder="粘贴拼多多分享口令原文"></textarea>
-<div class="row"><button id="parse" type="button">识别口令</button></div>
-<div id="preview" hidden>
-<div class="warn" id="similar" hidden></div>
-<div class="row"><label>商品名<input id="p-name" type="text"></label></div>
-<div class="row">
-<label>团价（元）<input id="p-price" type="number" step="0.01" min="0" inputmode="decimal"></label>
-<label>还差几人<input id="p-needed" type="number" min="1" max="99" inputmode="numeric"></label>
-<label>几人团（可空）<input id="p-size" type="number" min="2" max="99" inputmode="numeric"></label>
-</div>
-<div class="row"><button id="publish" type="button">确认发布到大厅</button></div>
-</div>
+<div class="row"><button id="publish" type="button">发布到大厅</button></div>
 <p class="err" id="post-err"></p>
 </div>
 
@@ -143,50 +133,18 @@ document.getElementById('search-form').onsubmit=function(ev){
    renderGroups(list,d.groups||[],'没搜到「'+kw+'」的现成团。自己开个团，把口令发到下面等人来拼。');
   }).catch(function(){list.textContent='';list.appendChild(el('p','empty','搜索失败，稍后再试。'));});
 };
-var err=document.getElementById('post-err'),preview=document.getElementById('preview');
-document.getElementById('parse').onclick=function(){
+var err=document.getElementById('post-err');
+document.getElementById('publish').onclick=function(){
  err.textContent='';
  var code=document.getElementById('code').value.trim();
  if(code.length<8){err.textContent='口令太短，请把拼多多分享口令整段粘贴进来。';return;}
- var btn=this;btn.disabled=true;btn.textContent='识别中…';
- fetch('/api/v1/parse',{method:'POST',headers:H,body:JSON.stringify({code:code})})
-  .then(function(r){return r.json().then(function(d){return{s:r.status,d:d};});})
-  .then(function(x){
-   if(x.s!==200){err.textContent=x.d.error||'识别失败，检查一下口令。';return;}
-   document.getElementById('p-name').value=x.d.product_name||'';
-   document.getElementById('p-price').value=x.d.group_price_yuan!=null?x.d.group_price_yuan:'';
-   document.getElementById('p-needed').value=x.d.members_needed!=null?x.d.members_needed:'';
-   document.getElementById('p-size').value=x.d.group_size!=null?x.d.group_size:'';
-   var sim=document.getElementById('similar'),groups=x.d.similar_open_groups||[];
-   if(groups.length){
-    sim.hidden=false;sim.textContent='';
-    sim.appendChild(el('div',null,'大厅里已有同款团在凑人，直接参现成的成团更快：'));
-    var box=el('div');renderGroups(box,groups,'');sim.appendChild(box);
-    sim.appendChild(el('div',null,'还是想发自己的团，继续往下确认发布。'));
-   }else sim.hidden=true;
-   preview.hidden=false;
-   preview.scrollIntoView({behavior:'smooth',block:'nearest'});
-  }).catch(function(){err.textContent='网络出错，稍后再试。';})
-  .finally(function(){btn.disabled=false;btn.textContent='识别口令';});
-};
-document.getElementById('publish').onclick=function(){
- err.textContent='';
- var name=document.getElementById('p-name').value.trim();
- if(!name){err.textContent='商品名不能为空，不然别人搜不到你的团。';return;}
- var body={code:document.getElementById('code').value.trim(),product_name:name};
- var price=parseFloat(document.getElementById('p-price').value);
- if(!isNaN(price))body.group_price_yuan=price;
- var needed=parseInt(document.getElementById('p-needed').value,10);
- if(!isNaN(needed))body.members_needed=needed;
- var size=parseInt(document.getElementById('p-size').value,10);
- if(!isNaN(size))body.group_size=size;
  var btn=this;btn.disabled=true;btn.textContent='发布中…';
- fetch('/api/v1/groups',{method:'POST',headers:H,body:JSON.stringify(body)})
+ fetch('/api/v1/groups',{method:'POST',headers:H,body:JSON.stringify({code:code})})
   .then(function(r){return r.json().then(function(d){return{s:r.status,d:d};});})
   .then(function(x){
-   if(x.s!==200&&x.s!==201){err.textContent=x.d.error||'发布失败，稍后再试。';btn.disabled=false;btn.textContent='确认发布到大厅';return;}
+   if(x.s!==200&&x.s!==201){err.textContent=x.d.error||'发布失败，稍后再试。';btn.disabled=false;btn.textContent='发布到大厅';return;}
    location.href='/g/'+x.d.group_id;
-  }).catch(function(){err.textContent='网络出错，稍后再试。';btn.disabled=false;btn.textContent='确认发布到大厅';});
+  }).catch(function(){err.textContent='网络出错，稍后再试。';btn.disabled=false;btn.textContent='发布到大厅';});
 };
 </script>
 </body>

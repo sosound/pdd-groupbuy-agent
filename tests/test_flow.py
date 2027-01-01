@@ -43,7 +43,8 @@ def check(name, cond, extra=""):
 
 
 proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py"),
-                         "--port", str(PORT), "--db", "/tmp/pdd-test-groups.db"])
+                         "--port", str(PORT), "--db", "/tmp/pdd-test-groups.db"],
+                        env={**os.environ, "RATE_LIMIT_PER_MIN": "1000"})
 try:
     if os.path.exists("/tmp/pdd-test-groups.db"):
         os.remove("/tmp/pdd-test-groups.db")
@@ -119,6 +120,8 @@ try:
     status, text = req("GET", "/")
     check("Web 首页含搜团/发团/Agent 接入", status == 200
           and "最新正在凑人的团" in text and "发我的团" in text and "/mcp" in text)
+    check("Web 发团零门槛：无商品名/团价/人数填写项",
+          "p-name" not in text and "p-price" not in text and "识别口令" not in text)
 
     # 最新列表：最多 10 个、最新在前、不返回总数
     status, text = req("GET", "/api/v1/latest", headers_extra={"X-Client": "web"})
@@ -153,6 +156,16 @@ try:
     out = call("search_groups", {"keyword": "预览测试纸巾"})
     check("Agent 搜到 Web 发的团（同池）",
           len(out["groups"]) == 1 and out["groups"][0]["group_id"] == web_g["group_id"])
+
+    # 只粘口令就能发：网址编码过的裸口令（⇥=%E2%87%A5）自动解码规范化，
+    # 不带任何字段也成功，商品名不拿口令本身充数
+    status, text = req("POST", "/api/v1/groups",
+                       {"code": "q:/%E2%87%A5ENCODEDCODE99%E2%87%A4"},
+                       headers_extra={"X-Client": "web"})
+    enc_g = json.loads(text)
+    check("编码裸口令只粘口令发团成功", status == 201
+          and enc_g["code"] == "q:/⇥ENCODEDCODE99⇤"
+          and enc_g["product_name"] is None, text[:200])
 
     # 团详情页：可分享、含复制口令；不存在的团 404
     status, text = req("GET", f"/g/{web_g['group_id']}")
