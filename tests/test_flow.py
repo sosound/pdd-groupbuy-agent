@@ -212,7 +212,7 @@ try:
     import hashlib, sqlite3
     legacy_code = "【存量鸭腿】3人团仅剩2个名额 q:/⇥LEGACYCODE123⇤ 复制打开拼多多"
     conn = sqlite3.connect("/tmp/pdd-test-groups.db")
-    conn.execute("INSERT INTO groups VALUES (?,?,?,?,?,?,?,?,?,?)",
+    conn.execute("INSERT INTO groups(group_id,code,code_hash,product_name,group_price_yuan,group_size,members_needed,category,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                  ("legacy000001", legacy_code,
                   hashlib.sha256(legacy_code.encode()).hexdigest(),
                   "存量鸭腿", 8.63, 3, 2, None, time.time(), time.time() + 86400))
@@ -222,10 +222,24 @@ try:
           g9["already_posted"] and g9["group_id"] == "legacy000001"
           and g9["members_needed"] == 1, str(g9))
 
+
+    # 展示文案后端下发：价格/差人/过期时刻/按钮动作，前端只原样显示
+    check("展示文案后端下发", g9["price_text"] == "¥8.63" and g9["need_text"] == "还差 1 人"
+          and g9["size_text"] == "3 人团" and g9["expire_text"].endswith("过期")
+          and g9["action_type"] == "copy" and g9["action_text"] == "复制口令", str(g9))
+    gl = call("post_group", {"code": "https://pintuan.galaxystream.online",
+                             "product_name": "伊利牛奶测试"})
+    check("网址口令为跳转型且无价格差人文案",
+          gl["action_type"] == "link" and gl["action_url"] == "https://pintuan.galaxystream.online"
+          and gl["price_text"] == "" and gl["need_text"] == "" and gl["size_text"] == "", str(gl))
+    gc = call("post_group", {"code": "https://pintuan.galaxystream.online",
+                             "action_text": "去大厅看看"})
+    check("按钮文案可由后端改", gc["already_posted"] and gc["action_text"] == "去大厅看看", str(gc))
+
     # 过期自动清除：直插一条已过期团，搜一次应被物理删除
     conn = sqlite3.connect("/tmp/pdd-test-groups.db")
     past = time.time() - 90000
-    conn.execute("INSERT INTO groups VALUES (?,?,?,?,?,?,?,?,?,?)",
+    conn.execute("INSERT INTO groups(group_id,code,code_hash,product_name,group_price_yuan,group_size,members_needed,category,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                  ("expired00001", "W:/⇥EXPIREDCODE99⇤", "expiredhash", "过期测试商品",
                   1.0, 2, 1, None, past, past + 86400))
     conn.commit(); conn.close()

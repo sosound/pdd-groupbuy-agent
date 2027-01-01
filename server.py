@@ -45,6 +45,8 @@ TOOLS = [
                 "group_price_yuan": {"type": "number", "description": "可选：团价（元）"},
                 "group_size": {"type": "integer", "description": "可选：几人团"},
                 "members_needed": {"type": "integer", "description": "可选：还差几人"},
+                "action_text": {"type": "string", "description": "可选：按钮文案（展示端原样显示），不传按口令类型默认"},
+                "action_url": {"type": "string", "description": "可选：按钮点击跳转的链接，传了按钮即为跳转型"},
             },
             "required": ["code"],
         },
@@ -95,6 +97,10 @@ def db():
             result_count INTEGER, ok INTEGER, ua TEXT, ip_hash TEXT)"""
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)")
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(groups)")}
+    for col in ("action_text", "action_url"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE groups ADD COLUMN {col} TEXT")
     return conn
 
 
@@ -168,12 +174,40 @@ def normalize_code(text):
 
 def row_to_group(r, now):
     status = "expired" if r["expires_at"] <= now else ("full" if r["members_needed"] == 0 else "open")
+    code = normalize_code(r["code"])
+    # 展示文案全部后端下发：前端原样显示，空串即整段不显示，不再前端拼符号/算时间
+    price = r["group_price_yuan"]
+    price_text = "" if price is None else "¥" + f"{price:.2f}".rstrip("0").rstrip(".")
+    needed = r["members_needed"]
+    need_text = "" if needed is None else ("已成团" if needed == 0 else f"还差 {needed} 人")
+    size_text = f"{r['group_size']} 人团" if r["group_size"] else ""
+    if status == "expired":
+        expire_text = "已过期"
+    else:
+        # 直接给北京时间的过期时刻，前端不做倒计时计算
+        t = time.gmtime(r["expires_at"] + 8 * 3600)
+        expire_text = f"{t.tm_mon}月{t.tm_mday}日 {t.tm_hour:02d}:{t.tm_min:02d} 过期"
+    # 按钮动作后端控制：有跳转链接（显式 action_url，或口令本身是网址）即跳转型，否则复制口令
+    action_url = (r["action_url"] if "action_url" in r.keys() else None) or (
+        code if re.match(r"https?://", code or "") else None)
+    if action_url:
+        action = {"action_type": "link", "action_url": action_url,
+                  "action_text": (r["action_text"] if "action_text" in r.keys() else None) or "打开链接",
+                  "prompt_title": "链接已复制",
+                  "prompt_content": "粘贴到浏览器打开这个链接。"}
+    else:
+        action = {"action_type": "copy", "action_url": None,
+                  "action_text": (r["action_text"] if "action_text" in r.keys() else None) or "复制口令",
+                  "prompt_title": "口令已复制",
+                  "prompt_content": "打开拼多多 App，就会弹出这个团的参团页。"}
     return {
         "group_id": r["group_id"], "product_name": r["product_name"],
-        "group_price_yuan": r["group_price_yuan"], "group_size": r["group_size"],
-        "members_needed": r["members_needed"], "category": r["category"],
-        "status": status, "code": normalize_code(r["code"]),
+        "group_price_yuan": price, "group_size": r["group_size"],
+        "members_needed": needed, "category": r["category"],
+        "status": status, "code": code,
         "expires_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(r["expires_at"])),
+        "price_text": price_text, "need_text": need_text,
+        "size_text": size_text, "expire_text": expire_text, **action,
     }
 
 
@@ -229,6 +263,9 @@ def post_group(args):
             # members_needed 传 0 表示已成团，搜团/最新列表会自动排除、状态变 full。
             updates = {k: parsed[k] for k in ("members_needed", "group_size")
                        if parsed.get(k) is not None and parsed[k] != existing[k]}
+            for k in ("action_text", "action_url"):
+                if args.get(k) is not None and args[k] != existing[k]:
+                    updates[k] = args[k]
             if existing["code"] != code:  # 存量整段原文顺手迁移成规范裸口令段
                 updates["code"] = code
                 updates["code_hash"] = code_hash
@@ -247,10 +284,12 @@ def post_group(args):
             return g
         gid = uuid.uuid4().hex[:12]
         conn.execute(
-            "INSERT OR REPLACE INTO groups VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO groups(group_id,code,code_hash,product_name,"
+            "group_price_yuan,group_size,members_needed,category,created_at,expires_at,"
+            "action_text,action_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (gid, code, code_hash, parsed["product_name"], parsed["group_price_yuan"],
              parsed["group_size"], parsed["members_needed"], args.get("category"),
-             now, now + TTL_HOURS * 3600))
+             now, now + TTL_HOURS * 3600, args.get("action_text"), args.get("action_url")))
         conn.commit()
         row = conn.execute("SELECT * FROM groups WHERE group_id=?", (gid,)).fetchone()
         g = row_to_group(row, now)
